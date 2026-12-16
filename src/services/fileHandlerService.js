@@ -136,6 +136,10 @@ class FileHandlerService {
 
         await this._updateMessageCaption(ctx, message, fileKey, directLink, storageChannelId);
 
+        if ([fileData.fileName, message.document?.file_name, message.video?.file_name]
+            .some(name => /^shiori-test-/i.test(name || ''))) {
+            return { fileKey, directLink };
+        }
         scheduleService.onFileRegistered(ctx, fileData).catch((err) => {
             console.error('❌ Schedule onFileRegistered:', err);
         });
@@ -825,4 +829,4 @@ class FileHandlerService {
 
 // Create and export a single instance of the service
 const fileHandlerService = new FileHandlerService();
-module.exports = fileHandlerService; 
+module.exports = fileHandlerService;

@@ -929,6 +929,7 @@ async function deliverPendingDashPublishes(bot) {
     console.log(`📋 Dash publish poller: ${items.length} job(s)`);
     for (const item of items) {
         const draftId = String(item?.draft_id ?? '').trim();
+        if (item?.test_mode || String(item?.idempotency_key || '').startsWith('test:')) continue;
         const jobId = String(item?.job_id ?? '').trim();
         if (!draftId) continue;
         try {

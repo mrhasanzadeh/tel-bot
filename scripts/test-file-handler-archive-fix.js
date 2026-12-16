@@ -53,7 +53,7 @@ stubModule(path.join(root, 'src/services/databaseService.js'), {
 });
 
 stubModule(path.join(root, 'src/services/scheduleService.js'), {
-    onFileRegistered: async () => {},
+    onFileRegistered: async () => { scheduled++; },
 });
 
 stubModule(path.join(root, 'src/utils/botReply.js'), {
@@ -221,8 +221,15 @@ async function testBotCaptionEditOnLinksIsSkipped() {
     );
 }
 
+let scheduled = 0;
 async function main() {
     await testArchiveIngestCopiesOnceAndCaptionsOnlyPrivate();
+    assert.strictEqual(scheduled, 1);
+    const testPost = { message_id: 999, document: { file_name: 'shiori-test-123.mkv', file_id: 'mock', file_size: 10 } };
+    const saved = await fileHandlerService._registerNewChannelFile(
+        makeCtx({ chatId: PRIVATE_ID, channelPost: testPost }), testPost, PRIVATE_ID);
+    assert.ok(saved.fileKey);
+    assert.strictEqual(scheduled, 1, 'test archive must skip the schedule');
     await testArchiveEditDoesNotRecopy();
     await testLinksReplaceUpdatesDbFileName();
     await testBotCaptionEditOnLinksIsSkipped();
