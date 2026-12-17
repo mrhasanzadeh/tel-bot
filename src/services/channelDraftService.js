@@ -1143,6 +1143,7 @@ function startChannelDraftPreviewPoller(bot, intervalMs = 5_000) {
         if (running) return;
         running = true;
         try {
+            await require('./productionReview').deliverReviews(bot);
             await deliverPendingChannelDraftPreviews(bot);
             await deliverPendingDashPublishes(bot);
             const { deliverPendingAutomationStatus } = require('./automationStatusService');

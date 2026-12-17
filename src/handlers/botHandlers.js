@@ -457,6 +457,7 @@ function setupHandlers(bot) {
         }
     });
 
+    bot.action(/^review:(approve|reject|manual):([0-9a-f-]{36})$/, require('../services/productionReview').handleReview);
     bot.action(/^chdraft_ok_([0-9a-f-]{36})$/i, async (ctx) => {
         await handleChannelDraftCallback(ctx, ctx.match[1], 'publish');
     });

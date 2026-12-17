@@ -23,6 +23,12 @@ async function request(method, path, body) {
         }
     };
 
+    if(path==='/bot/automation/reviews/admin'){
+        if(!process.env.SHIORI_REVIEW_SECRET) throw Error('Review access disabled');
+        options.headers['x-review-secret']=process.env.SHIORI_REVIEW_SECRET;
+        options.redirect='error';
+        options.signal=AbortSignal.timeout(15000);
+    }
     if (body !== undefined) {
         options.headers['Content-Type'] = 'application/json';
         options.body = JSON.stringify(body);
@@ -46,6 +52,7 @@ async function request(method, path, body) {
 }
 
 module.exports = {
+    review: body => request('POST','/bot/automation/reviews/admin',body),
     get: (path) => request('GET', path),
     post: (path, body) => request('POST', path, body),
     put: (path, body) => request('PUT', path, body),
