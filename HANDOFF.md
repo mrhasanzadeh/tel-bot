@@ -56,3 +56,13 @@
 
 ## 2026-12-18 | cad6218
 Bot inbox and draft approvals use the intersection of general admins and SHIORI_REVIEWER_IDS. Review, mode and archive intake tests passed. Deploy API and bot together with the same single owner ID. Verify inbox success and other admin denial before linking the worker secret. Stay in test mode until ready for a fresh Production episode. Add second reviewer only after successful Production test. Never replay manually published Juukishi 25.
+
+2026-12-18 | SSH confirmed healthy API e55a14a and running bot cad6218. Release of bot 34e9b8b stopped before switching because the candidate used the old environment. Uploaded owner installer v2 with staged reviewer configuration. Syntax, local sample environment and remote checksum passed. Next run as root, verify owner inbox and second admin denial before worker linking. Production pending.
+
+2026-12-18 | SSH verified API e55a14a healthy, bot 34e9b8b running in test mode, owner inbox allowed, other admin denied. No recurring 403 in refreshed bot log. Windows SSH OK, previous status fb89d2c. Next verify worker key under Windows runtime account before controlled Production test. Second reviewer deferred until success.
+
+2026-12-18 | API e55a14a, bot 34e9b8b, worker fb89d2c. Operator confirmed worker key probe and persistence. SSH confirmed health and access report, no independent receipt trace. Trial scripts syntax checked only. Next verify empty live queue, channels and Windows account, briefly switch intake, restore test intake before running live worker. Live queue is shared. No Production change performed.
+
+## ۲۰۲۶-۱۲-۱۸ | ادامه از سیستم شرکت
+نسخه‌های کد API 18efea1، داشبورد d03ffc0، مینی‌اپ 204c2a9، بات 34e9b8b و ورکر fb89d2c. این کامیت فقط مستندات است. آخرین موارد باز قبلی برقرارند. تا بررسی مشترک، تنظیمات سرور و DNS را تغییر نده. اول HANDOFF مخزن API را برای نتیجهٔ بررسی شبکه بخوان.
+بات با SSH در حال اجرا تأیید شد. مسیر واقعی بات تا API بدون دسترسی به پیکربندی تأیید نشده. مالک قبلاً LIVE INTAKE OK را گزارش کرد. برگشت به تست و وضعیت فعلی نامعلوم‌اند، قبل از هر ارسال وضعیت زنده و صف را بررسی کن. تست Production روی یک قسمت جدید و سپس ادمین دوم مانده. قسمت ۲۵ Juukishi تکرار نشود. کد و حالت بات در این بررسی تغییر نکرد.
