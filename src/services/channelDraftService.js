@@ -845,7 +845,7 @@ async function publishDraftViaBot(telegram, draftId, channelIdOverride) {
  * @param {string} [channelIdOverride]
  */
 async function handleChannelDraftCallback(ctx, draftId, action, channelIdOverride) {
-    if (!isAdminUserId(ctx.from?.id)) {
+    if (!require("./productionReview").isReviewer(ctx.from?.id)) {
         await ctx.answerCbQuery('فقط ادمین.', { show_alert: true });
         return;
     }
@@ -994,13 +994,8 @@ async function handleChannelDraftPublishTo(ctx, draftId, channelIndex) {
  * @param {import('telegraf').Telegraf} bot
  */
 async function deliverPendingChannelDraftPreviews(bot) {
-    const adminIds = getAdminUserIds();
-    if (!adminIds.length) {
-        console.warn(
-            '📋 Channel draft poller: ADMIN_USER_ID missing on tel-bot — cannot DM previews'
-        );
-        return;
-    }
+    const adminIds = require("./productionReview").reviewerIds();
+    if (!adminIds.length) return;
 
     let data;
     try {
@@ -1027,11 +1022,7 @@ async function deliverPendingChannelDraftPreviews(bot) {
         const cover = item.cover_file_id;
         const caption = item.proposed_caption;
 
-        const fromApi = Array.isArray(item.admin_user_ids)
-            ? item.admin_user_ids.map((id) => String(id).trim()).filter(Boolean)
-            : [];
-        // Union API recipients (env + DB admins) with local ADMIN_USER_ID so neither side can drop peers.
-        const targets = [...new Set([...fromApi, ...adminIds])];
+        const targets = adminIds;
 
         if (!draftId || !cover || !caption || !targets.length) {
             console.warn(
@@ -1167,7 +1158,7 @@ function startChannelDraftPreviewPoller(bot, intervalMs = 5_000) {
  * @param {import('telegraf').Context} ctx
  */
 async function handleClearChannelDrafts(ctx) {
-    if (!isAdminUserId(ctx.from?.id)) {
+    if (!require("./productionReview").isReviewer(ctx.from?.id)) {
         await ctx.reply(`${e('error')} این دستور فقط برای ادمین است.`, htmlOpts());
         return;
     }

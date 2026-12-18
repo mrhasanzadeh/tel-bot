@@ -1,5 +1,22 @@
 const api = require("./shioriApiClient");
 const { getAdminUserIds, isAdminUserId } = require("../utils/channelIds");
+function reviewerIds() {
+  const allowed = new Set(
+    (process.env.SHIORI_REVIEWER_IDS || "")
+      .split(/[,;\s]+/)
+      .filter((id) => /^[1-9]\d*$/.test(id)),
+  );
+  return [
+    ...new Set(
+      getAdminUserIds()
+        .map(String)
+        .filter((id) => allowed.has(id)),
+    ),
+  ];
+}
+function isReviewer(id) {
+  return isAdminUserId(id) && reviewerIds().includes(String(id));
+}
 const messages = {
   approve:
     "تأیید شد. انتشار در صف ورکر است و اعلان پس از تأیید پست ارسال می‌شود.",
@@ -23,7 +40,7 @@ function keyboard(item) {
 
 async function deliverReviews(bot) {
   if (!process.env.SHIORI_REVIEW_SECRET) return;
-  for (const actor of getAdminUserIds()) {
+  for (const actor of reviewerIds()) {
     try {
       const result = await api.review({ action: "inbox", actor });
       for (const item of result?.items || []) {
@@ -62,10 +79,10 @@ async function handleReview(ctx) {
   const [, action, review] = ctx.match;
   if (
     ctx.chat?.type !== "private" ||
-    !isAdminUserId(ctx.from?.id) ||
+    !isReviewer(ctx.from?.id) ||
     String(ctx.chat.id) !== String(ctx.from.id)
   )
-    return ctx.answerCbQuery("فقط برای مدیر مجاز است.", { show_alert: true });
+    return ctx.answerCbQuery("مجوز تأیید انتشار نداری.", { show_alert: true });
   try {
     const result = await api.review({
       actor: String(ctx.from.id),
@@ -101,4 +118,10 @@ async function handleReview(ctx) {
     )
     .catch(() => {});
 }
-module.exports = { deliverReviews, handleReview, keyboard };
+module.exports = {
+  reviewerIds,
+  isReviewer,
+  deliverReviews,
+  handleReview,
+  keyboard,
+};

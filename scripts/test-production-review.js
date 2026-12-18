@@ -2,8 +2,9 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 process.env.SHIORI_REVIEW_SECRET = "test".repeat(8);
 const ids = require("../src/utils/channelIds");
-ids.getAdminUserIds = () => ["123"];
-ids.isAdminUserId = (id) => String(id) === "123";
+process.env.SHIORI_REVIEWER_IDS = "123";
+ids.getAdminUserIds = () => ["124", "123"];
+ids.isAdminUserId = (id) => ["123", "124"].includes(String(id));
 const api = require("../src/services/shioriApiClient");
 const {
   deliverReviews,
@@ -43,6 +44,9 @@ test("private admin copy, receipt, restricted decisions and fallback", async () 
   };
   await handleReview(ctx);
   ctx.chat.type = "private";
+  ctx.chat.id = ctx.from.id = 124;
+  await handleReview(ctx);
+  ctx.chat.id = ctx.from.id = 123;
   await handleReview(ctx);
   telegram.copyMessage = async () => {
     throw { response: { error_code: 400 } };
@@ -58,4 +62,15 @@ test("private admin copy, receipt, restricted decisions and fallback", async () 
     "fallback",
     "received",
   ]);
+});
+
+test("missing list fails closed and explicit second reviewer is supported", async () => {
+  const { reviewerIds } = require("../src/services/productionReview");
+  delete process.env.SHIORI_REVIEWER_IDS;
+  assert.deepEqual(reviewerIds(), []);
+  api.review = async () => assert.fail("no inbox request expected");
+  await deliverReviews({});
+  process.env.SHIORI_REVIEWER_IDS = "123,124,123,999";
+  assert.deepEqual(reviewerIds().sort(), ["123", "124"]);
+  process.env.SHIORI_REVIEWER_IDS = "123";
 });
