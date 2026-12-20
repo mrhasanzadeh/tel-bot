@@ -4,6 +4,7 @@ const { getPrivateChannelId, getArchiveChannelId } = require('../utils/channelId
 const { generateFileKey, delay, delayCancellable, formatFileSize, extractFileKeyFromCaption, getMediaKind } = require('../utils/fileUtils');
 const { e, escapeHtml, inlineButton } = require('../utils/premiumEmoji');
 const botReply = require('../utils/botReply');
+const { isDownloadChat } = require('../utils/downloadChat');
 const scheduleService = require('./scheduleService');
 const { ChannelIntakeGuards } = require('../utils/channelIntakeGuards');
 
@@ -440,6 +441,7 @@ class FileHandlerService {
      * @returns {Promise<boolean>} Whether file was sent successfully
      */
     async sendFileToUser(ctx, fileKey) {
+        if (!isDownloadChat(ctx)) return false;
         try {
             console.log(`🔍 Looking up file with key: ${fileKey}`);
             const fileData = await databaseService.getFileByKey(fileKey);
@@ -537,6 +539,7 @@ class FileHandlerService {
      * @returns {Promise<boolean>} Whether sending started successfully
      */
     async sendPackToUser(ctx, packSlug, cancelToken = { cancelled: false }) {
+        if (!isDownloadChat(ctx)) return false;
         try {
             const slug = String(packSlug ?? '').trim().toLowerCase();
             if (!slug) {

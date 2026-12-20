@@ -63,6 +63,7 @@ async function routeSubtitleChannel(ctx) {
             filename_title: parsed?.title ?? null,
             episode_number: parsed?.episode ?? null,
             extracted_meta: {
+                file_unique_id: doc.file_unique_id || null,
                 file_size: doc.file_size ?? null,
                 mime_type: doc.mime_type ?? null,
                 extension: path.extname(fileName).toLowerCase(),

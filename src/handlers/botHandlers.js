@@ -21,6 +21,7 @@ const {
     createWelcomeChannelList
 } = require('../utils/membershipUi');
 const botReply = require('../utils/botReply');
+const { isDownloadChat, routeDownloadChat } = require('../utils/downloadChat');
 const scheduleService = require('../services/scheduleService');
 const archiveMirrorService = require('../services/archiveMirrorService');
 const {
@@ -623,6 +624,7 @@ function setupHandlers(bot) {
 
     // Handle /start command
     bot.command('start', async (ctx) => {
+        if (!(await routeDownloadChat(ctx))) return;
         try {
             console.log('🚀 Handling start command');
             const userId = String(ctx.from.id);
@@ -682,6 +684,7 @@ function setupHandlers(bot) {
 
     // Handle membership check callback
     bot.action(/check_membership_(.+)/, async (ctx) => {
+        if (!isDownloadChat(ctx)) return ctx.answerCbQuery();
         const actorId = String(ctx.from.id);
         const callbackUserId = String(ctx.match[1]);
 
@@ -799,6 +802,7 @@ function setupHandlers(bot) {
 
     // Handle file requests (private chats only — not archive/supergroup channels)
     bot.on('text', async (ctx) => {
+        if (!(await routeDownloadChat(ctx))) return;
         try {
             if (isMonitoredChannelChat(ctx)) return;
 
