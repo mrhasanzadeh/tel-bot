@@ -1,7 +1,12 @@
+volumes:
+  subtitle-outbox:
+
 services:
   tel-bot:
     image: ghcr.io/mrhasanzadeh/tel-bot:latest
     container_name: tel-bot
+    volumes:
+      - subtitle-outbox:/app/data/subtitle-outbox
     restart: unless-stopped
     env_file:
       - .env

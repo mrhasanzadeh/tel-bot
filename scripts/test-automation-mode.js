@@ -12,21 +12,27 @@ mock('services/shioriApiClient', {
     post: async (path, body) => {
         assert.equal(body.extracted_meta.file_unique_id, 'stable');
         calls.push(path);
-        return { job: { id: 'test' } };
+        return { ok:true, submission:{id:'sub',test_mode:true,telegram_chat_id:'1',telegram_message_id:body.telegram_message_id},job: { id: 'test' } };
     },
     get: async path => { calls.push(path); return { items: [{ test_mode: true, draft_id: 'fake' }] }; },
 });
-const { routeSubtitleChannel } = require('../src/services/subtitleIntakeService');
+const { routeSubtitleChannel, installSubtitleIntake } = require('../src/services/subtitleIntakeService');
 const { deliverPendingDashPublishes } = require('../src/services/channelDraftService');
 const ctx = { chat: { id: 1 }, telegram: { sendMessage: async () => sends.push('message') },
     channelPost: { message_id: 1, caption: '#test', document: { file_unique_id: 'stable', file_name: 'Title - 02 [Shiori].ass' } } };
 
-test('test intake and forged pending publish never send to Telegram', async () => {
+test('test intake and forged pending publish never send to Telegram', async t => {
+    const fs = require('node:fs');
+    const dir = fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'bot-mode-'));
+    const queue = installSubtitleIntake({telegram:{callApi:async()=>[]}},dir);
+    t.after(async()=>{ await queue.close(); fs.rmSync(dir,{recursive:true,force:true}); });
+    await queue.drain();
     process.env.AUTOMATION_TEST_MODE = 'false';
     await routeSubtitleChannel(ctx);
     process.env.AUTOMATION_TEST_MODE = 'true';
-    ctx.channelPost.caption = '';
+    ctx.channelPost = {...ctx.channelPost, message_id:2, caption:''};
     await routeSubtitleChannel(ctx);
+    await queue.drain();
     await deliverPendingDashPublishes(ctx);
     assert.deepEqual(calls, ['/bot/automation/test-submissions', '/bot/automation/test-submissions',
         '/bot/automation/jobs/pending-publish?limit=5']);

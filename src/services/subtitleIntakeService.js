@@ -1,123 +1,107 @@
 const path = require('path');
 const { parseAnimeFilename } = require('../utils/animeFilenameParser');
-const { getSubtitleChannelId, normalizeChatId } = require('../utils/channelIds');
+const { getSubtitleChannelId, normalizeChatId, getAdminUserIds } = require('../utils/channelIds');
 const shioriApi = require('./shioriApiClient');
-const { getAdminUserIds } = require('../utils/channelIds');
 const { syncJobLiveStatusFromDto } = require('./automationStatusService');
 
 const SUB_EXT = /\.(zip|ass)$/i;
 
-/**
- * Handle translator subtitle uploads on SUBTITLE_CHANNEL_ID.
- * @param {import('telegraf').Context} ctx
- * @returns {Promise<boolean>} true if this chat was the subtitle channel (handled or ignored)
- */
-async function routeSubtitleChannel(ctx) {
-    const subtitleId = getSubtitleChannelId();
-    if (!subtitleId) return false;
+const { openOutbox } = require('./subtitleOutbox');
 
-    const post = ctx.channelPost || ctx.message;
-    const chatId = normalizeChatId(ctx.chat?.id);
-    if (!post || chatId !== subtitleId) return false;
+let activeQueue;
+const staged = new WeakSet();
 
-    console.log(
-        `📥 Subtitle channel hit chat=${chatId} msg=${post.message_id} ` +
-            `hasDocument=${Boolean(post.document)}`
-    );
+function mode() {
+    return (process.env.AUTOMATION_TEST_MODE || 'false').trim().toLowerCase();
+}
 
+function capture(post, chatId, queue) {
+    if (!post || !chatId || chatId !== getSubtitleChannelId()) return false;
     const doc = post.document;
-    if (!doc) {
-        console.log(`⏭️ Subtitle channel non-document ignored msg=${post.message_id}`);
-        return true;
-    }
+    const fileName = String(doc?.file_name || '').trim();
+    if (!doc || !SUB_EXT.test(fileName) || staged.has(post)) return true;
 
-    const fileName = String(doc.file_name || '').trim();
-    if (!SUB_EXT.test(fileName)) {
-        console.log(`⏭️ Subtitle channel unsupported file: ${fileName || '(no name)'}`);
-        return true;
-    }
-
-    const mode = (process.env.AUTOMATION_TEST_MODE || 'false').trim().toLowerCase();
-    if (!['true', 'false'].includes(mode)) {
-        console.error('Invalid AUTOMATION_TEST_MODE, intake suspended');
-        return true;
-    }
-    const testMode = mode === 'true' || /#test\b/i.test(post.caption || '');
+    if (!['true','false'].includes(mode())) throw new Error('Invalid AUTOMATION_TEST_MODE');
+    const testMode = mode() === 'true' || /#test\b/i.test(post.caption || '');
     const parsed = parseAnimeFilename(fileName);
-    if (!testMode && (!parsed || parsed.kind !== 'subtitle')) {
-        console.warn(`⚠️ Subtitle filename unparsed: ${fileName}`);
-        await notifyAdmins(
-            ctx,
-            `ساب با نام نامعتبر در کانال مترجم:\n<code>${escapeHtml(fileName)}</code>`
-        );
-        // still record as ambiguous via API with episode null
-    }
-
-    try {
-        const endpoint = testMode ? '/bot/automation/test-submissions' : '/bot/automation/subtitle-submissions';
-        const result = await shioriApi.post(endpoint, {
-            telegram_chat_id: chatId,
-            telegram_message_id: post.message_id,
-            telegram_file_id: doc.file_id,
-            original_file_name: fileName,
-            filename_title: parsed?.title ?? null,
-            episode_number: parsed?.episode ?? null,
-            extracted_meta: {
-                file_unique_id: doc.file_unique_id || null,
-                file_size: doc.file_size ?? null,
-                mime_type: doc.mime_type ?? null,
-                extension: path.extname(fileName).toLowerCase(),
-            },
-        });
-
-        console.log(
-            `📝 Subtitle intake: ${fileName} → ` +
-                `dup=${Boolean(result?.duplicate)} ` +
-                `job=${result?.job?.id || 'none'} ` +
-                `state=${result?.job?.state || result?.reason || result?.status || 'ok'}`
-        );
-
-        if (testMode) return true; // Dashboard only, including unresolved submissions.
-        if (result?.job) {
-            // New, restarted, or duplicate re-post — one live card (send or edit)
-            await syncJobLiveStatusFromDto(ctx.telegram, result.job);
-        } else if (result?.duplicate && !result?.job) {
-            console.log(
-                `📝 Subtitle duplicate without job: ${fileName} — ${result?.reason || 'no job'}`
-            );
-        } else if (result?.needs_review || result?.ineligible || result?.awaits_admin) {
-            const detail = [
-                result?.submission?.filename_title
-                    ? `عنوان: ${result.submission.filename_title}`
-                    : null,
-                result?.submission?.episode_number != null
-                    ? `قسمت: ${result.submission.episode_number}`
-                    : null,
-                result?.submission?.match_note
-                    ? `جزئیات: ${result.submission.match_note}`
-                    : null,
-            ]
-                .filter(Boolean)
-                .join(' | ');
-            await notifyAdmins(
-                ctx,
-                `اتوماسیون ساب: <b>${escapeHtml(fileName)}</b>\n` +
-                    `نتیجه: ${escapeHtml(persianIntakeReason(result.reason))}` +
-                    (detail ? `\n<code>${escapeHtml(detail)}</code>` : '')
-            );
-        }
-    } catch (err) {
-        console.error('❌ Subtitle intake API error:', err);
-        if (testMode) return true;
-        await notifyAdmins(
-            ctx,
-            `خطا در ثبت ساب اتوماسیون:\n<code>${escapeHtml(fileName)}</code>\n${escapeHtml(
-                err instanceof Error ? err.message : String(err)
-            )}`
-        );
-    }
-
+    queue.enqueue(testMode, {
+        telegram_chat_id: chatId,
+        telegram_message_id: post.message_id,
+        telegram_file_id: doc.file_id,
+        original_file_name: fileName,
+        filename_title: parsed?.title ?? null,
+        episode_number: parsed?.episode ?? null,
+        extracted_meta: {
+            file_unique_id: doc.file_unique_id || null,
+            file_size: doc.file_size ?? null,
+            mime_type: doc.mime_type ?? null,
+            extension: path.extname(fileName).toLowerCase(),
+        },
+    });
+    staged.add(post);
     return true;
+}
+
+async function routeSubtitleChannel(ctx) {
+    return capture(ctx.channelPost || ctx.message, normalizeChatId(ctx.chat?.id), activeQueue);
+}
+
+// Telegraf advances its polling offset as soon as getUpdates returns, even
+// when middleware fails. Commit the entire batch's subtitles before that point.
+function guardPolling(telegram, queue) {
+    const call = telegram.callApi.bind(telegram);
+    telegram.callApi = async (method, ...args) => {
+        const result = await call(method, ...args);
+        if (method === 'getUpdates') {
+            for (const update of result) {
+                const post = update.channel_post || update.message;
+                capture(post, normalizeChatId(post?.chat?.id), queue);
+            }
+        }
+        return result;
+    };
+}
+
+function installSubtitleIntake(bot, directory = path.resolve(__dirname, '../../data/subtitle-outbox', String(bot.botInfo.id))) {
+    const queue = openOutbox({
+        directory,
+        allowLive: () => mode() === 'false',
+        send: (test, body) => shioriApi.post(test
+            ? '/bot/automation/test-submissions'
+            : '/bot/automation/subtitle-submissions', body),
+        afterAck: (body, result) => reportResult(bot, body, result),
+    });
+    activeQueue = queue;
+    guardPolling(bot.telegram, queue);
+    queue.start();
+    return queue;
+}
+
+async function reportResult(ctx, body, result) {
+    const fileName = body.original_file_name;
+    if (result.job) {
+        await syncJobLiveStatusFromDto(ctx.telegram, result.job);
+    } else if (!result.duplicate && (result.needs_review || result.ineligible || result.awaits_admin)) {
+        const detail = [
+            result?.submission?.filename_title
+                ? `عنوان: ${result.submission.filename_title}`
+                : null,
+            result?.submission?.episode_number != null
+                ? `قسمت: ${result.submission.episode_number}`
+                : null,
+            result?.submission?.match_note
+                ? `جزئیات: ${result.submission.match_note}`
+                : null,
+        ]
+            .filter(Boolean)
+            .join(' | ');
+        await notifyAdmins(
+            ctx,
+            `اتوماسیون ساب: <b>${escapeHtml(fileName)}</b>\n` +
+                `نتیجه: ${escapeHtml(persianIntakeReason(result.reason))}` +
+                (detail ? `\n<code>${escapeHtml(detail)}</code>` : '')
+        );
+    }
 }
 
 function persianIntakeReason(reason) {
@@ -152,4 +136,6 @@ function escapeHtml(s) {
 
 module.exports = {
     routeSubtitleChannel,
+    installSubtitleIntake,
+    guardPolling,
 };
