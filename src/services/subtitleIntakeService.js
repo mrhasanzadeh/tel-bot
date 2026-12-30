@@ -77,7 +77,8 @@ async function routeSubtitleChannel(ctx) {
                 `state=${result?.job?.state || result?.reason || result?.status || 'ok'}`
         );
 
-        if (testMode) return true; // Dashboard only, including unresolved submissions.
+        // A test response must stay dashboard-only even after a mode change.
+        if (testMode || result?.job?.test_mode || result?.submission?.test_mode) return true;
         if (result?.job) {
             // New, restarted, or duplicate re-post — one live card (send or edit)
             await syncJobLiveStatusFromDto(ctx.telegram, result.job);
@@ -107,13 +108,12 @@ async function routeSubtitleChannel(ctx) {
             );
         }
     } catch (err) {
-        console.error('❌ Subtitle intake API error:', err);
+        // Transport errors may contain request credentials.
+        console.error('❌ Subtitle intake API error');
         if (testMode) return true;
         await notifyAdmins(
             ctx,
-            `خطا در ثبت ساب اتوماسیون:\n<code>${escapeHtml(fileName)}</code>\n${escapeHtml(
-                err instanceof Error ? err.message : String(err)
-            )}`
+            `خطا در ثبت ساب اتوماسیون:\n<code>${escapeHtml(fileName)}</code>`
         );
     }
 
@@ -138,7 +138,7 @@ async function notifyAdmins(ctx, html) {
                 disable_web_page_preview: true,
             });
         } catch (err) {
-            console.error(`subtitle intake notify admin ${id}:`, err.message || err);
+            console.error('Subtitle intake admin notification failed');
         }
     }
 }
