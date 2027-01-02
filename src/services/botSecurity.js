@@ -117,6 +117,7 @@ async function runStartupSecurityChecks(bot) {
     } else {
         console.log('   webhook: none (polling OK)');
     }
+    return me;
 }
 
 /**

@@ -22,6 +22,10 @@ async function request(method, path, body) {
             'x-bot-token': token
         }
     };
+    if (path === '/bot/automation/test-submissions' || path === '/bot/automation/subtitle-submissions') {
+        options.signal = AbortSignal.timeout(15000);
+        options.redirect = 'error';
+    }
 
     if(path==='/bot/automation/reviews/admin'){
         if(!process.env.SHIORI_REVIEW_SECRET) throw Error('Review access disabled');
@@ -41,7 +45,7 @@ async function request(method, path, body) {
 
     const text = await res.text();
     if (!res.ok) {
-        throw new Error(`Shiori API ${res.status}: ${text.slice(0, 500)}`);
+        throw Object.assign(new Error(`Shiori API ${res.status}: ${text.slice(0, 500)}`), { status: res.status });
     }
 
     if (!text) {
